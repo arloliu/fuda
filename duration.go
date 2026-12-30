@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/arloliu/fuda/internal/loader"
 	"gopkg.in/yaml.v3"
 )
 
@@ -71,6 +72,10 @@ func (d Duration) MarshalYAML() (any, error) {
 func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind != yaml.ScalarNode {
 		return fmt.Errorf("expected scalar value for duration, got %v", node.Kind)
+	}
+
+	if node.Style&loader.ConvertedSizeStyle != 0 {
+		return fmt.Errorf("line %d: invalid duration value: byte size (%s bytes)", node.Line, node.Value)
 	}
 
 	// Try as duration string first (preferred format)

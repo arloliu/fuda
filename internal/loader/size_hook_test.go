@@ -117,7 +117,7 @@ func TestPreprocessSizeNodes(t *testing.T) {
 			var node yaml.Node
 			require.NoError(t, yaml.Unmarshal([]byte(tt.input), &node))
 
-			preprocessSizeNodesForType(&node, tt.typeOf, nil)
+			preprocessSizeNodesForType(&node, tt.typeOf)
 
 			// The structure of node for "key: value" is:
 			// Document -> Mapping -> [KeyNode, ValueNode]

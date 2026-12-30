@@ -9,6 +9,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// ConvertedSizeStyle marks a scalar node that size preprocessing rewrote to an integer,
+// so that fuda.Duration can tell a byte size from a plain number of nanoseconds.
+// The mark is on the node because YAML aliases share it between fields of different types.
+// The yaml package neither sets nor reads this bit.
+const ConvertedSizeStyle yaml.Style = 1 << 31
+
 var sizePattern = regexp.MustCompile(`^([\d.]+)([a-zA-Z]+)$`)
 
 // preprocessSizeNodesForType walks a YAML node tree and converts size string values
@@ -17,8 +23,7 @@ var sizePattern = regexp.MustCompile(`^([\d.]+)([a-zA-Z]+)$`)
 //
 // This avoids coercing values for string fields while still supporting size strings
 // for numeric fields in structs.
-// Values for the durationType type are left as written, so that the type can reject them itself.
-func preprocessSizeNodesForType(node *yaml.Node, targetType, durationType reflect.Type) {
+func preprocessSizeNodesForType(node *yaml.Node, targetType reflect.Type) {
 	if node == nil {
 		return
 	}
@@ -29,7 +34,7 @@ func preprocessSizeNodesForType(node *yaml.Node, targetType, durationType reflec
 	switch node.Kind {
 	case yaml.DocumentNode, yaml.SequenceNode:
 		for _, child := range node.Content {
-			preprocessSizeNodesForType(child, targetType, durationType)
+			preprocessSizeNodesForType(child, targetType)
 		}
 	case yaml.MappingNode:
 		switch {
@@ -45,19 +50,19 @@ func preprocessSizeNodesForType(node *yaml.Node, targetType, durationType reflec
 				if !ok {
 					continue
 				}
-				preprocessSizeNodesForType(valNode, fieldType, durationType)
+				preprocessSizeNodesForType(valNode, fieldType)
 			}
 		case targetType != nil && targetType.Kind() == reflect.Map:
 			valType := targetType.Elem()
 			for i := 0; i < len(node.Content); i += 2 {
-				preprocessSizeNodesForType(node.Content[i+1], valType, durationType)
+				preprocessSizeNodesForType(node.Content[i+1], valType)
 			}
 		default:
 			// Unknown target type; avoid coercion
 		}
 	case yaml.ScalarNode:
 		// Only process string nodes that look like size strings and map to numeric types
-		if node.Tag == "!!str" && acceptsSize(targetType, durationType) {
+		if node.Tag == "!!str" && isNumericType(targetType) {
 			if matches := sizePattern.FindStringSubmatch(node.Value); len(matches) == 3 {
 				numStr := matches[1]
 				unitStr := matches[2]
@@ -66,6 +71,7 @@ func preprocessSizeNodesForType(node *yaml.Node, targetType, durationType reflec
 					// Update node to be an integer
 					node.Tag = "!!int"
 					node.Value = val.String()
+					node.Style |= ConvertedSizeStyle
 				}
 			}
 		}
@@ -74,16 +80,12 @@ func preprocessSizeNodesForType(node *yaml.Node, targetType, durationType reflec
 	}
 }
 
-// acceptsSize reports whether t is an integer type, or a pointer to one, other than durationType.
-func acceptsSize(t, durationType reflect.Type) bool {
+func isNumericType(t reflect.Type) bool {
 	if t == nil {
 		return false
 	}
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
-	}
-	if t == durationType {
-		return false
 	}
 	//nolint:exhaustive // Only numeric kinds should return true.
 	switch t.Kind() {

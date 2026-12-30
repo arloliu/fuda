@@ -486,7 +486,6 @@ func (l *Loader) Load(target any) error {
 		Overrides:                l.overrides,
 		EnableSizePreprocess:     l.enableSizePreprocess,
 		EnableDurationPreprocess: l.enableDurationPreprocess,
-		DurationType:             reflect.TypeFor[Duration](),
 	}
 
 	return engine.Load(target)
