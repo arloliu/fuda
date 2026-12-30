@@ -6,7 +6,11 @@ Each version corresponds to an annotated git tag and a
 
 ## [Unreleased]
 
-## [1.7.2] - 2026-12-30
+## [1.8.0] - 2026-12-30
+
+### Added
+
+- `(*fuda.Duration).Scan`, which implements `fuda.Scanner` and `sql.Scanner`.
 
 ### Fixed
 
@@ -17,10 +21,13 @@ Each version corresponds to an annotated git tag and a
   instead of being misparsed as a URI authority or left in URL form.
 - Invalid-escape errors from the file resolver (e.g. `file://bad%zz`) now report the caller's original URI
   instead of the internally rewritten `file://localhost/...` form.
-- `fuda.Duration` fields accept duration strings such as `5s` and `1d12h` from tags (`default`, `env`, `ref`, `refFrom`, `dsn`)
-  through a new `Scan` method.
+- `fuda.Duration` fields accept duration strings such as `5s` and `1d12h` from tags (`default`, `env`, `ref`, `refFrom`, `dsn`).
   A bare integer is still read as nanoseconds.
   Byte-size strings such as `1KiB`, which these tags accepted by mistake, are now an error.
+
+### Migration notes
+
+- A `fuda.Duration` tag value written as a byte size, such as `default:"1KiB"`, should use a duration string or an integer number of nanoseconds instead.
 
 ## [1.7.1] - 2026-08-27
 
@@ -141,7 +148,7 @@ Each version corresponds to an annotated git tag and a
 
 Initial release.
 
-[1.7.2]: https://github.com/arloliu/fuda/compare/v1.7.1...v1.7.2
+[1.8.0]: https://github.com/arloliu/fuda/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/arloliu/fuda/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/arloliu/fuda/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/arloliu/fuda/compare/v1.6.0...v1.6.1
@@ -156,4 +163,4 @@ Initial release.
 [1.2.0]: https://github.com/arloliu/fuda/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/arloliu/fuda/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/arloliu/fuda/releases/tag/v1.0.0
-[Unreleased]: https://github.com/arloliu/fuda/compare/v1.7.2...HEAD
+[Unreleased]: https://github.com/arloliu/fuda/compare/v1.8.0...HEAD
