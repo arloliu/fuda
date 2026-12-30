@@ -6,6 +6,16 @@ Each version corresponds to an annotated git tag and a
 
 ## [Unreleased]
 
+### Fixed
+
+- Byte-size strings such as `1KiB` for a `fuda.Duration` field in YAML or JSON are now an error.
+  Size preprocessing turned them into a number, which was then read as nanoseconds.
+  Duration strings and bare integers are unchanged.
+
+### Migration notes
+
+- A config that sets a `fuda.Duration` field to a byte size, such as `timeout: 1KiB`, should use a duration string or an integer number of nanoseconds instead.
+
 ## [1.8.0] - 2026-12-30
 
 ### Added
