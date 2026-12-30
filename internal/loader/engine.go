@@ -35,6 +35,8 @@ type Engine struct {
 	EnableSizePreprocess *bool
 	// EnableDurationPreprocess controls duration-string preprocessing (default: true).
 	EnableDurationPreprocess *bool
+	// DurationType is fuda.Duration, which this package cannot import.
+	DurationType reflect.Type
 }
 
 func (e *Engine) Load(target any) error {
@@ -92,7 +94,12 @@ func (e *Engine) Load(target any) error {
 
 		// Preprocess nodes
 		if resolvePreprocessFlag(e.EnableSizePreprocess) {
+			// fuda.Duration would read a converted size as nanoseconds, so put its values back.
+			durations := findDurationNodes(&node, reflect.TypeOf(target), e.DurationType)
 			preprocessSizeNodesForType(&node, reflect.TypeOf(target))
+			for durationNode, original := range durations {
+				*durationNode = original
+			}
 		}
 		if resolvePreprocessFlag(e.EnableDurationPreprocess) {
 			preprocessDurationNodesForType(&node, reflect.TypeOf(target))

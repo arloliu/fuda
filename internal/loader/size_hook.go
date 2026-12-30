@@ -9,12 +9,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ConvertedSizeStyle marks a scalar node that size preprocessing rewrote to an integer,
-// so that fuda.Duration can tell a byte size from a plain number of nanoseconds.
-// The mark is on the node because YAML aliases share it between fields of different types.
-// The yaml package neither sets nor reads this bit.
-const ConvertedSizeStyle yaml.Style = 1 << 31
-
 var sizePattern = regexp.MustCompile(`^([\d.]+)([a-zA-Z]+)$`)
 
 // preprocessSizeNodesForType walks a YAML node tree and converts size string values
@@ -71,7 +65,6 @@ func preprocessSizeNodesForType(node *yaml.Node, targetType reflect.Type) {
 					// Update node to be an integer
 					node.Tag = "!!int"
 					node.Value = val.String()
-					node.Style |= ConvertedSizeStyle
 				}
 			}
 		}

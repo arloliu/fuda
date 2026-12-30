@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -119,6 +120,10 @@ func TestPreprocessOptions_FudaDurationRejectsSize(t *testing.T) {
 type customUnmarshalInt int64
 
 func (c *customUnmarshalInt) UnmarshalYAML(node *yaml.Node) error {
+	if node.Style != 0 {
+		return errors.New("size preprocessing must not change the style")
+	}
+
 	return node.Decode((*int64)(c))
 }
 
@@ -135,6 +140,29 @@ func TestPreprocessOptions_SizeKeepsOtherTypes(t *testing.T) {
 	require.Equal(t, Config{Int: 1024, ByteSize: 1024, Custom: 1024}, cfg)
 }
 
+type remarshalingTimeout struct {
+	Value fuda.Duration `yaml:"value"`
+}
+
+func (r *remarshalingTimeout) UnmarshalYAML(node *yaml.Node) error {
+	data, err := yaml.Marshal(node)
+	if err != nil {
+		return err
+	}
+	type plain remarshalingTimeout
+
+	return yaml.Unmarshal(data, (*plain)(r))
+}
+
+// A decoder that copies the YAML text must still see the original value.
+func TestPreprocessOptions_FudaDurationRejectsRemarshaledSize(t *testing.T) {
+	var cfg struct {
+		Timeout remarshalingTimeout `yaml:"timeout"`
+	}
+	err := fuda.LoadBytes([]byte("timeout: {value: 1KiB}"), &cfg)
+	require.ErrorContains(t, err, "invalid duration value: 1KiB")
+}
+
 // An alias shares its node with the anchor, which size preprocessing converts for the numeric field.
 func TestPreprocessOptions_FudaDurationRejectsSharedSize(t *testing.T) {
 	type Numeric struct {
@@ -148,6 +176,9 @@ func TestPreprocessOptions_FudaDurationRejectsSharedSize(t *testing.T) {
 		Numeric Numeric         `yaml:"numeric"`
 		Timeout Timeout         `yaml:"timeout"`
 		List    []fuda.Duration `yaml:"list"`
+		Inline  Timeout         `yaml:",inline"`
+
+		Durations map[string]fuda.Duration `yaml:"durations"`
 	}
 
 	for _, source := range []string{
@@ -155,12 +186,24 @@ func TestPreprocessOptions_FudaDurationRejectsSharedSize(t *testing.T) {
 		"size: &x 1KiB\nlist: [*x]",
 		"numeric: &m {value: 1KiB}\ntimeout: *m",
 		"numeric: &m {value: 1KiB}\ntimeout: {<<: *m}",
+		"numeric: &m {value: 1KiB}\ntimeout: {<<: [*m]}",
+		"numeric: &m {value: 1KiB}\ndurations: {<<: *m}",
+		"size: &x 1KiB\nvalue: *x",
 	} {
 		t.Run(source, func(t *testing.T) {
 			var cfg Config
 			require.ErrorContains(t, fuda.LoadBytes([]byte(source), &cfg), "invalid duration value")
 		})
 	}
+
+	t.Run("overridden merge value", func(t *testing.T) {
+		for _, field := range []string{"timeout", "durations"} {
+			var cfg Config
+			source := "numeric: &m {value: 1KiB}\n" + field + ": {<<: *m, value: 5s}"
+			require.NoError(t, fuda.LoadBytes([]byte(source), &cfg))
+			require.EqualValues(t, 1024, cfg.Numeric.Value)
+		}
+	})
 
 	t.Run("other consumers", func(t *testing.T) {
 		var cfg struct {
