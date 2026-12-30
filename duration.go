@@ -92,6 +92,46 @@ func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
 	return fmt.Errorf("invalid duration value: %s", node.Value)
 }
 
+// Scan implements Scanner, so that tags such as default and env accept duration strings.
+//
+// Parameters:
+//   - src: A duration string (e.g., "5s", "1d12h"), or an integer number of nanoseconds
+//     as string, []byte, or int64
+//
+// Returns:
+//   - error: If src has another type or is not a valid duration
+func (d *Duration) Scan(src any) error {
+	var s string
+	switch v := src.(type) {
+	case string:
+		s = strings.TrimSpace(v)
+	case []byte:
+		s = strings.TrimSpace(string(v))
+	case int64:
+		// database/sql also calls Scan, and passes integer columns as int64.
+		*d = Duration(v)
+
+		return nil
+	default:
+		return fmt.Errorf("duration must be string or integer, got %T", src)
+	}
+
+	if parsed, err := parseDuration(s); err == nil {
+		*d = Duration(parsed)
+
+		return nil
+	}
+
+	// Fall back to number (nanoseconds) for backwards compatibility
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return fmt.Errorf("invalid duration value: %q", s)
+	}
+	*d = Duration(n)
+
+	return nil
+}
+
 // parseDuration extends time.ParseDuration to support days with 'd' suffix.
 // Examples: "5d" -> 5 days, "1d12h" -> 1 day and 12 hours, "2d30m" -> 2 days and 30 minutes.
 func parseDuration(s string) (time.Duration, error) {

@@ -15,6 +15,10 @@ Each version corresponds to an annotated git tag and a
   instead of being misparsed as a URI authority or left in URL form.
 - Invalid-escape errors from the file resolver (e.g. `file://bad%zz`) now report the caller's original URI
   instead of the internally rewritten `file://localhost/...` form.
+- `fuda.Duration` fields accept duration strings such as `5s` and `1d12h` from tags (`default`, `env`, `ref`, `refFrom`, `dsn`)
+  through a new `Scan` method.
+  A bare integer is still read as nanoseconds.
+  Byte-size strings such as `1KiB`, which these tags accepted by mistake, are now an error.
 
 ## [1.7.1] - 2026-08-27
 
