@@ -69,7 +69,8 @@ func TestPreprocessOptions_Duration(t *testing.T) {
 func TestPreprocessOptions_FudaDurationRejectsSize(t *testing.T) {
 	type Config struct {
 		Value   fuda.Duration            `yaml:"value"`
-		Pointer *fuda.Duration           `yaml:"pointer"`
+		Single  *fuda.Duration           `yaml:"single"`
+		Pointer **fuda.Duration          `yaml:"pointer"`
 		Map     map[string]fuda.Duration `yaml:"map"`
 	}
 
@@ -89,7 +90,7 @@ func TestPreprocessOptions_FudaDurationRejectsSize(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		for _, format := range []string{"value: %s", `{"value": %s}`, "pointer: %s", "map: {a: %s}"} {
+		for _, format := range []string{"value: %s", `{"value": %s}`, "single: %s", "pointer: %s", "map: {a: %s}"} {
 			for _, enabled := range []bool{true, false} {
 				source := fmt.Sprintf(format, tt.value)
 				t.Run(fmt.Sprintf("%s enabled=%t", source, enabled), func(t *testing.T) {
@@ -105,8 +106,10 @@ func TestPreprocessOptions_FudaDurationRejectsSize(t *testing.T) {
 					require.NoError(t, err)
 
 					got := cfg.Value
-					if cfg.Pointer != nil {
-						got = *cfg.Pointer
+					if cfg.Single != nil {
+						got = *cfg.Single
+					} else if cfg.Pointer != nil {
+						got = **cfg.Pointer
 					} else if cfg.Map != nil {
 						got = cfg.Map["a"]
 					}
@@ -204,6 +207,16 @@ func TestPreprocessOptions_SizeWithDurationJSONName(t *testing.T) {
 		}
 		require.NoError(t, fuda.LoadBytes([]byte("size: 1KiB"), &cfg))
 		require.EqualValues(t, 1024, cfg.Size)
+	})
+
+	t.Run("unexported duration", func(t *testing.T) {
+		var cfg struct {
+			Size   int64         `yaml:"size"`
+			hidden fuda.Duration `yaml:"size"` //nolint:revive // The tag clash is what this tests.
+		}
+		require.NoError(t, fuda.LoadBytes([]byte("size: 1KiB"), &cfg))
+		require.EqualValues(t, 1024, cfg.Size)
+		require.Zero(t, cfg.hidden)
 	})
 
 	t.Run("no yaml tag", func(t *testing.T) {

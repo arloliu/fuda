@@ -11,7 +11,7 @@ Each version corresponds to an annotated git tag and a
 - Byte-size strings such as `1KiB` for a `fuda.Duration` field in YAML or JSON are now an error.
   Size preprocessing turned them into a number, which was then read as nanoseconds.
   Duration strings and bare integers are unchanged.
-  A YAML alias from a `fuda.Duration` field to a size in a numeric field is not detected, and is still read as nanoseconds.
+  A size that a `fuda.Duration` shares with a numeric field through a YAML alias or merge key is not detected, and is still read as nanoseconds.
 
 ### Migration notes
 

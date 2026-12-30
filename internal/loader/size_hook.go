@@ -51,7 +51,7 @@ func preprocessSizeNodesForType(node *yaml.Node, targetType, durationType reflec
 			}
 		case targetType != nil && targetType.Kind() == reflect.Map:
 			valType := targetType.Elem()
-			if isTypeOrPointer(valType, durationType) {
+			if pointsTo(valType, durationType) {
 				return
 			}
 			for i := 0; i < len(node.Content); i += 2 {
@@ -89,7 +89,7 @@ func sizeFieldTypeMap(t, durationType reflect.Type) map[string]reflect.Type {
 	result := yamlFieldTypeMap(t)
 	for i := range t.NumField() {
 		field := t.Field(i)
-		if isTypeOrPointer(field.Type, durationType) {
+		if field.IsExported() && pointsTo(field.Type, durationType) {
 			name, _ := yamlFieldKey(field)
 			delete(result, name)
 		}
@@ -98,8 +98,13 @@ func sizeFieldTypeMap(t, durationType reflect.Type) map[string]reflect.Type {
 	return result
 }
 
-func isTypeOrPointer(t, want reflect.Type) bool {
-	return t == want || (t.Kind() == reflect.Pointer && t.Elem() == want)
+// pointsTo reports whether t is want, or a pointer to it at any depth.
+func pointsTo(t, want reflect.Type) bool {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+
+	return t == want
 }
 
 func isNumericType(t reflect.Type) bool {
