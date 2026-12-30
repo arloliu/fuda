@@ -24,6 +24,7 @@ Use `time.Duration` for standard Go duration values such as `30s`, `5m`, and `1h
 Fuda also accepts a `d` suffix for whole or fractional days when it loads a `time.Duration` field.
 
 Use `fuda.Duration` when you want YAML or JSON output to keep a readable duration string.
+It accepts the same strings, including the `d` suffix, from YAML, JSON, and tags such as `default` and `env`.
 Call `Duration()` when you need the underlying `time.Duration`.
 
 ## Byte sizes
