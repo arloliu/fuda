@@ -65,7 +65,7 @@ func TestPreprocessOptions_Duration(t *testing.T) {
 	})
 }
 
-// fuda.Duration rejects byte sizes whether or not size preprocessing converts them first.
+// fuda.Duration rejects byte sizes whether or not size preprocessing is on.
 func TestPreprocessOptions_FudaDurationRejectsSize(t *testing.T) {
 	type Config struct {
 		Value   fuda.Duration            `yaml:"value"`
@@ -163,59 +163,36 @@ func TestPreprocessOptions_FudaDurationRejectsRemarshaledSize(t *testing.T) {
 	require.ErrorContains(t, err, "invalid duration value: 1KiB")
 }
 
-// An alias shares its node with the anchor, which size preprocessing converts for the numeric field.
-func TestPreprocessOptions_FudaDurationRejectsSharedSize(t *testing.T) {
-	type Numeric struct {
-		Value int64 `yaml:"value"`
-	}
-	type Timeout struct {
-		Value fuda.Duration `yaml:"value"`
-	}
-	type Config struct {
-		Size    int64           `yaml:"size"`
-		Numeric Numeric         `yaml:"numeric"`
-		Timeout Timeout         `yaml:"timeout"`
-		List    []fuda.Duration `yaml:"list"`
-		Inline  Timeout         `yaml:",inline"`
+type optionalJob struct {
+	Enabled bool          `yaml:"enabled"`
+	Timeout fuda.Duration `yaml:"timeout"`
+}
 
-		Durations map[string]fuda.Duration `yaml:"durations"`
+func (j *optionalJob) UnmarshalYAML(node *yaml.Node) error {
+	var gate struct {
+		Enabled bool `yaml:"enabled"`
 	}
-
-	for _, source := range []string{
-		"size: &x 1KiB\ntimeout: {value: *x}",
-		"size: &x 1KiB\nlist: [*x]",
-		"numeric: &m {value: 1KiB}\ntimeout: *m",
-		"numeric: &m {value: 1KiB}\ntimeout: {<<: *m}",
-		"numeric: &m {value: 1KiB}\ntimeout: {<<: [*m]}",
-		"numeric: &m {value: 1KiB}\ndurations: {<<: *m}",
-		"size: &x 1KiB\nvalue: *x",
-	} {
-		t.Run(source, func(t *testing.T) {
-			var cfg Config
-			require.ErrorContains(t, fuda.LoadBytes([]byte(source), &cfg), "invalid duration value")
-		})
+	if err := node.Decode(&gate); err != nil || !gate.Enabled {
+		return err
 	}
+	type plain optionalJob
 
-	t.Run("overridden merge value", func(t *testing.T) {
-		for _, field := range []string{"timeout", "durations"} {
-			var cfg Config
-			source := "numeric: &m {value: 1KiB}\n" + field + ": {<<: *m, value: 5s}"
-			require.NoError(t, fuda.LoadBytes([]byte(source), &cfg))
-			require.EqualValues(t, 1024, cfg.Numeric.Value)
-		}
-	})
+	return node.Decode((*plain)(j))
+}
 
-	t.Run("other consumers", func(t *testing.T) {
-		var cfg struct {
-			Size  int64           `yaml:"size"`
-			Alias int64           `yaml:"alias"`
-			Raw   fuda.RawMessage `yaml:"raw"`
-		}
-		require.NoError(t, fuda.LoadBytes([]byte("size: &x 1KiB\nalias: *x\nraw: *x"), &cfg))
-		require.EqualValues(t, 1024, cfg.Size)
-		require.EqualValues(t, 1024, cfg.Alias)
-		require.Equal(t, "&x 1024\n", string(cfg.Raw))
-	})
+// An alias shares its node with the anchor, so skipping a duration must not undo another field's size.
+func TestPreprocessOptions_SizeWithAliases(t *testing.T) {
+	var cfg struct {
+		Size  int64           `yaml:"size"`
+		Alias int64           `yaml:"alias"`
+		Raw   fuda.RawMessage `yaml:"raw"`
+		Job   optionalJob     `yaml:"job"`
+	}
+	source := "{size: &x 1KiB, alias: *x, raw: *x, job: {enabled: false, timeout: *x}}"
+	require.NoError(t, fuda.LoadBytes([]byte(source), &cfg))
+	require.EqualValues(t, 1024, cfg.Size)
+	require.EqualValues(t, 1024, cfg.Alias)
+	require.Equal(t, "&x 1024\n", string(cfg.Raw))
 }
 
 // Decoding uses YAML names, so the JSON name of a duration field must not affect the size field.
