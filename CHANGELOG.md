@@ -6,6 +6,8 @@ Each version corresponds to an annotated git tag and a
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-30
+
 ### Fixed
 
 - The default `resolver.New()` composite resolver routes schemes case-insensitively,
@@ -139,6 +141,7 @@ Each version corresponds to an annotated git tag and a
 
 Initial release.
 
+[1.7.2]: https://github.com/arloliu/fuda/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/arloliu/fuda/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/arloliu/fuda/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/arloliu/fuda/compare/v1.6.0...v1.6.1
@@ -153,4 +156,4 @@ Initial release.
 [1.2.0]: https://github.com/arloliu/fuda/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/arloliu/fuda/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/arloliu/fuda/releases/tag/v1.0.0
-[Unreleased]: https://github.com/arloliu/fuda/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/arloliu/fuda/compare/v1.7.2...HEAD
