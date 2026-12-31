@@ -2,7 +2,10 @@ package fuda
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -95,41 +98,66 @@ func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
 // Scan implements Scanner, so that tags such as default and env accept duration strings.
 //
 // Parameters:
-//   - src: A duration string (e.g., "5s", "1d12h"), or an integer number of nanoseconds
-//     as string, []byte, or int64
+//   - src: A duration string (e.g., "5s", "1d12h"), or a whole number of nanoseconds
+//     as string, []byte, or any numeric type
 //
 // Returns:
-//   - error: If src has another type or is not a valid duration
+//   - error: If d is nil, or src is not a valid duration
 func (d *Duration) Scan(src any) error {
-	var s string
-	switch v := src.(type) {
-	case string:
-		s = strings.TrimSpace(v)
-	case []byte:
-		s = strings.TrimSpace(string(v))
-	case int64:
-		// database/sql also calls Scan, and passes integer columns as int64.
-		*d = Duration(v)
-
-		return nil
-	default:
-		return fmt.Errorf("duration must be string or integer, got %T", src)
+	// database/sql deadlocks when Scan panics, so a nil destination must be an error.
+	if d == nil {
+		return errors.New("cannot scan into a nil *fuda.Duration")
 	}
 
+	s := strings.TrimSpace(sourceText(src))
 	if parsed, err := parseDuration(s); err == nil {
 		*d = Duration(parsed)
 
 		return nil
 	}
 
-	// Fall back to number (nanoseconds) for backwards compatibility
-	n, err := strconv.ParseInt(s, 10, 64)
+	// Fall back to number (nanoseconds) for backwards compatibility.
+	// SQL decimals can have a zero fraction: PostgreSQL returns AVG of integers as 7.0000000000000000.
+	number := s
+	if whole, fraction, found := strings.Cut(s, "."); found && fraction != "" && strings.Trim(fraction, "0") == "" {
+		number = whole
+	}
+	n, err := strconv.ParseInt(number, 10, 64)
 	if err != nil {
 		return fmt.Errorf("invalid duration value: %q", s)
 	}
 	*d = Duration(n)
 
 	return nil
+}
+
+// sourceText returns src as text, as database/sql does when it fills a plain int64.
+// Numbers are formatted by value, because a String method can return another text.
+func sourceText(src any) string {
+	switch v := src.(type) {
+	case string:
+		return v
+	case []byte:
+		return string(v)
+	}
+
+	switch v := reflect.ValueOf(src); {
+	case v.CanInt():
+		return strconv.FormatInt(v.Int(), 10)
+	case v.CanUint():
+		return strconv.FormatUint(v.Uint(), 10)
+	case v.CanFloat():
+		f := v.Float()
+		if f == math.Trunc(f) {
+			return strconv.FormatFloat(f, 'f', 0, 64) // all digits, without an exponent
+		}
+
+		return strconv.FormatFloat(f, 'g', -1, 64)
+	case v.Kind() == reflect.Bool:
+		return strconv.FormatBool(v.Bool())
+	default:
+		return fmt.Sprint(src)
+	}
 }
 
 // parseDuration extends time.ParseDuration to support days with 'd' suffix.

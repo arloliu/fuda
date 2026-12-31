@@ -6,6 +6,25 @@ Each version corresponds to an annotated git tag and a
 
 ## [Unreleased]
 
+### Fixed
+
+- `(*fuda.Duration).Scan` accepts every numeric type, such as `float64(7)` and `uint64(7)`,
+  and decimals with a zero fraction, such as `7.000`, if the value is a whole number that fits.
+  Since 1.8.0, `database/sql` reported an error for numeric columns that the driver returns as anything other than `int64`.
+- `(*fuda.Duration).Scan` returns an error for a nil destination.
+  Since 1.8.0, `QueryRow(...).Scan` with a nil `*fuda.Duration` blocked forever.
+- Drive letters in `file://` URIs are recognized only on Windows.
+  Since 1.8.0, `file:///a:b` read the relative path `a:b` on other systems instead of `/a:b`.
+- Invalid `file://` URI errors contain a `*url.Error` for `errors.As` again, now with the caller's original URI.
+
+### Migration notes
+
+- Since 1.8.0, a struct that embeds `fuda.Duration` also gets its `Scan` method.
+  Fuda tags, `database/sql`, and libraries such as sqlx then treat the whole struct as one duration.
+  Use a named field instead, or define `Scan` on the struct.
+- The 1.8.0 notes listed `dsn` among the tags that accept `fuda.Duration`.
+  This was wrong: `dsn` supports only string fields, in every version.
+
 ## [1.8.0] - 2026-12-30
 
 ### Added
@@ -21,7 +40,7 @@ Each version corresponds to an annotated git tag and a
   instead of being misparsed as a URI authority or left in URL form.
 - Invalid-escape errors from the file resolver (e.g. `file://bad%zz`) now report the caller's original URI
   instead of the internally rewritten `file://localhost/...` form.
-- `fuda.Duration` fields accept duration strings such as `5s` and `1d12h` from tags (`default`, `env`, `ref`, `refFrom`, `dsn`).
+- `fuda.Duration` fields accept duration strings such as `5s` and `1d12h` from tags (`default`, `env`, `ref`, `refFrom`).
   A bare integer is still read as nanoseconds.
   Byte-size strings such as `1KiB`, which these tags accepted by mistake, are now an error.
 

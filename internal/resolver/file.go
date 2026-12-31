@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/spf13/afero"
@@ -14,6 +15,8 @@ import (
 // FileResolver resolves references using the file:// scheme.
 type FileResolver struct {
 	fs afero.Fs
+	// windowsPaths enables drive letters, which are ordinary file names on other systems.
+	windowsPaths bool
 }
 
 // NewFileResolver creates a new FileResolver.
@@ -23,7 +26,7 @@ func NewFileResolver(fs afero.Fs) *FileResolver {
 		fs = afero.NewOsFs()
 	}
 
-	return &FileResolver{fs: fs}
+	return &FileResolver{fs: fs, windowsPaths: runtime.GOOS == "windows"}
 }
 
 // isASCIILetter reports whether b is an ASCII letter (A-Z or a-z).
@@ -41,12 +44,11 @@ func isWindowsDriveAuthority(rest string) bool {
 }
 
 // toFilesystemPath converts a parsed URL absolute path to a filesystem path.
-// Windows drive-form paths such as "/C:/x" have their leading slash stripped
-// (producing "C:/x"); the result is then passed through filepath.FromSlash
-// to convert to the OS-specific separator.
-// On POSIX both steps are no-ops, so "/absolute/path" is returned unchanged.
-func toFilesystemPath(p string) string {
-	if len(p) >= 3 && p[0] == '/' && p[2] == ':' && isASCIILetter(p[1]) {
+// On Windows, drive-form paths such as "/C:/x" have their leading slash stripped (producing "C:/x"),
+// and separators are converted.
+// On other systems the path is returned unchanged.
+func (r *FileResolver) toFilesystemPath(p string) string {
+	if r.windowsPaths && strings.HasPrefix(p, "/") && isWindowsDriveAuthority(p[1:]) {
 		p = p[1:]
 	}
 
@@ -58,7 +60,7 @@ func toFilesystemPath(p string) string {
 // Three forms are supported:
 //   - file:///absolute/path reads an absolute path.
 //   - file://relative/path reads a path relative to the process working directory.
-//   - file://C:/x, file://C:\x, and file:///C:/x read a Windows drive-form
+//   - On Windows, file://C:/x, file://C:\x, and file:///C:/x read a drive-form
 //     absolute path; the drive letter is treated as part of the path rather
 //     than a URI authority.
 //
@@ -73,7 +75,7 @@ func (r *FileResolver) Resolve(ctx context.Context, uri string) ([]byte, error) 
 	// Rewrite file://relative/path to file://localhost/relative/path so that
 	// url.Parse treats the whole path as a path instead of parsing its first
 	// component as an RFC 3986 authority.
-	// Rewrite a Windows drive-form authority such as file://C:/x to
+	// On Windows, rewrite a drive-form authority such as file://C:/x to
 	// file:///C:/x for the same reason.
 	const nonstandardPrefix = "file://"
 	isNonstandardRelative := false
@@ -82,7 +84,7 @@ func (r *FileResolver) Resolve(ctx context.Context, uri string) ([]byte, error) 
 		switch {
 		case rest[0] == '/':
 			// Already a standard authority-less absolute URI; leave as-is.
-		case isWindowsDriveAuthority(rest):
+		case r.windowsPaths && isWindowsDriveAuthority(rest):
 			uri = nonstandardPrefix + "/" + rest
 		default:
 			isNonstandardRelative = true
@@ -92,12 +94,11 @@ func (r *FileResolver) Resolve(ctx context.Context, uri string) ([]byte, error) 
 
 	u, err := url.Parse(uri)
 	if err != nil {
-		// url.Error.Error() re-quotes uri, which may be the internally
-		// rewritten form above; unwrap to the underlying cause so the
-		// reported message only ever shows the caller's original URI.
+		// url.Error quotes uri, which may be the internally rewritten form above.
+		// Report the caller's original URI instead.
 		var urlErr *url.Error
 		if errors.As(err, &urlErr) {
-			err = urlErr.Err
+			urlErr.URL = originalURI
 		}
 
 		return nil, fmt.Errorf("invalid URI %q: %w", originalURI, err)
@@ -113,7 +114,7 @@ func (r *FileResolver) Resolve(ctx context.Context, uri string) ([]byte, error) 
 		// file://relative/path => file://localhost/relative/path => /relative/path => ./relative/path
 		path = "." + u.Path
 	default:
-		path = toFilesystemPath(u.Path)
+		path = r.toFilesystemPath(u.Path)
 	}
 
 	// Check context before reading
