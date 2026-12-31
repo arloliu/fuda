@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -75,15 +76,28 @@ func TestFudaDurationEnvTag(t *testing.T) {
 	})
 }
 
-// database/sql also calls Scan, and passes int64 or []byte for numeric columns.
 func TestFudaDurationScanSources(t *testing.T) {
-	for _, src := range []any{int64(5_000_000_000), []byte("5000000000"), "5000000000", "5s"} {
+	for _, src := range []any{
+		"5s", "5000000000", []byte("5000000000"),
+		int64(5_000_000_000), uint64(5_000_000_000), float64(5_000_000_000), float32(5_000_000_000), 5 * time.Second,
+	} {
 		var d fuda.Duration
-		require.NoError(t, d.Scan(src))
-		assert.Equal(t, 5*time.Second, d.Duration())
+		require.NoError(t, d.Scan(src), "%T", src)
+		assert.Equal(t, 5*time.Second, d.Duration(), "%T", src)
 	}
 
-	var d fuda.Duration
-	require.Error(t, d.Scan(nil))
-	require.Error(t, d.Scan(true))
+	for _, src := range []any{
+		nil, true, "", "1KiB", 1.5, math.NaN(), math.Inf(1), float64(1 << 63), uint64(1 << 63), time.Time{},
+	} {
+		d := fuda.Duration(7)
+		require.Error(t, d.Scan(src), "%T %v", src, src)
+		assert.Equal(t, fuda.Duration(7), d, "%T %v", src, src)
+	}
+}
+
+// database/sql deadlocks when Scan panics.
+func TestFudaDurationScanNilDestination(t *testing.T) {
+	var d *fuda.Duration
+	require.Error(t, d.Scan(int64(7)))
+	require.Error(t, d.Scan("5s"))
 }

@@ -26,7 +26,7 @@ or the [package documentation](https://pkg.go.dev/github.com/arloliu/fuda) for t
   Compose connection strings from those values with `dsn`, with no manual string building.
 - **Human input, typed output.**
   Write `10MiB` or `7d` in config and get an `int64` or `time.Duration` back.
-  Write `debug` and get your own enum type back via the `Scanner` interface.
+  Set `debug` in a `default` or `env` tag value and get your own enum type back via the `Scanner` interface.
 - **Fails loudly, not late.**
   `validate` tags check the fully loaded struct before your program starts.
   You get field-level errors instead of a nil pointer three hours into a shift.
@@ -45,8 +45,8 @@ go get github.com/arloliu/fuda
 One `Load` call resolves a secret, composes a DSN, validates the struct, and sets a dynamic default.
 
 ```go
-// LogLevel is a custom type; Scan lets fuda convert the default/YAML
-// string into it via the Scanner interface.
+// LogLevel is a custom type; Scan lets fuda convert tag values such as
+// default and env into it via the Scanner interface.
 type LogLevel int
 
 const (

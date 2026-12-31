@@ -2,7 +2,10 @@ package fuda
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -95,25 +98,32 @@ func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
 // Scan implements Scanner, so that tags such as default and env accept duration strings.
 //
 // Parameters:
-//   - src: A duration string (e.g., "5s", "1d12h"), or an integer number of nanoseconds
-//     as string, []byte, or int64
+//   - src: A duration string (e.g., "5s", "1d12h"), or a whole number of nanoseconds
+//     as string, []byte, or any numeric type
 //
 // Returns:
-//   - error: If src has another type or is not a valid duration
+//   - error: If d is nil, or src is not a valid duration
 func (d *Duration) Scan(src any) error {
+	// database/sql deadlocks when Scan panics, so a nil destination must be an error.
+	if d == nil {
+		return errors.New("cannot scan into a nil *fuda.Duration")
+	}
+
 	var s string
 	switch v := src.(type) {
 	case string:
 		s = strings.TrimSpace(v)
 	case []byte:
 		s = strings.TrimSpace(string(v))
-	case int64:
-		// database/sql also calls Scan, and passes integer columns as int64.
-		*d = Duration(v)
-
-		return nil
 	default:
-		return fmt.Errorf("duration must be string or integer, got %T", src)
+		// database/sql also calls Scan, and passes the numeric type that the driver returns.
+		if n, ok := wholeNumber(src); ok {
+			*d = Duration(n)
+
+			return nil
+		}
+		// Other types are read by their text, as database/sql does for a plain int64.
+		s = fmt.Sprint(src)
 	}
 
 	if parsed, err := parseDuration(s); err == nil {
@@ -130,6 +140,21 @@ func (d *Duration) Scan(src any) error {
 	*d = Duration(n)
 
 	return nil
+}
+
+// wholeNumber returns src as an int64 if src is a signed integer, or a float without a fraction that fits.
+func wholeNumber(src any) (int64, bool) {
+	v := reflect.ValueOf(src)
+	if v.CanInt() {
+		return v.Int(), true
+	}
+	if v.CanFloat() {
+		f := v.Float()
+
+		return int64(f), f == math.Trunc(f) && f >= math.MinInt64 && f < math.MaxInt64
+	}
+
+	return 0, false
 }
 
 // parseDuration extends time.ParseDuration to support days with 'd' suffix.
