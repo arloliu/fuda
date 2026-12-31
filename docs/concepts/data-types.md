@@ -25,6 +25,8 @@ Fuda also accepts a `d` suffix for whole or fractional days when it loads a `tim
 
 Use `fuda.Duration` when you want YAML or JSON output to keep a readable duration string.
 It accepts the same strings, including the `d` suffix, from YAML, JSON, and tags such as `default` and `env`.
+A bare integer is read as nanoseconds, and a byte size such as `1KiB` is an error.
+The exception is a size written on a numeric field and shared through a YAML alias or merge key, which is read as nanoseconds.
 Call `Duration()` when you need the underlying `time.Duration`.
 
 ## Byte sizes
