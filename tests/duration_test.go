@@ -77,6 +77,31 @@ func TestFudaDurationEnvTag(t *testing.T) {
 	})
 }
 
+func TestFudaDurationRefTags(t *testing.T) {
+	type Config struct {
+		Ref     fuda.Duration `ref:"env://TEST_FUDA_DURATION"`
+		Source  string        `yaml:"source"`
+		RefFrom fuda.Duration `refFrom:"Source"`
+	}
+
+	load := func(value string) (Config, error) {
+		t.Setenv("TEST_FUDA_DURATION", value)
+
+		var cfg Config
+		err := fuda.LoadBytes([]byte("source: env://TEST_FUDA_DURATION"), &cfg)
+
+		return cfg, err
+	}
+
+	cfg, err := load("5s\n")
+	require.NoError(t, err)
+	assert.Equal(t, 5*time.Second, cfg.Ref.Duration())
+	assert.Equal(t, 5*time.Second, cfg.RefFrom.Duration())
+
+	_, err = load("1KiB")
+	require.ErrorContains(t, err, `invalid duration value: "1KiB"`)
+}
+
 // The String methods return a valid duration, which Scan must not use in place of the number.
 type (
 	stringerInt   int64
@@ -99,6 +124,8 @@ func TestFudaDurationScanSources(t *testing.T) {
 		{"7", 7},
 		{[]byte("7"), 7},
 		{namedString("7"), 7},
+		{"7.000", 7},
+		{[]byte("-7.0"), -7},
 		{int64(math.MinInt64), math.MinInt64},
 		{int64(math.MaxInt64), math.MaxInt64},
 		{int32(-7), -7},
@@ -124,7 +151,7 @@ func TestFudaDurationScanSources(t *testing.T) {
 
 func TestFudaDurationScanRejects(t *testing.T) {
 	for _, src := range []any{
-		nil, (*int64)(nil), true, "", "1KiB", time.Time{}, namedBytes("7"), sql.RawBytes("7"),
+		nil, (*int64)(nil), true, "", "1KiB", "7.5", "7.", ".0", "7.0.0", time.Time{}, namedBytes("7"), sql.RawBytes("7"),
 		uint64(1 << 63), 1.5, float64(1 << 63), -float64(1<<63) * 2, 1e300, math.NaN(), math.Inf(1), math.Inf(-1),
 		stringerUint(1 << 63), stringerFloat(1.5), stringerFloat(1 << 63), stringerFloat(math.NaN()),
 	} {

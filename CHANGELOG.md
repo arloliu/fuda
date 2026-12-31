@@ -8,7 +8,8 @@ Each version corresponds to an annotated git tag and a
 
 ### Fixed
 
-- `(*fuda.Duration).Scan` accepts every numeric type, such as `float64(7)` and `uint64(7)`, if the value is a whole number that fits.
+- `(*fuda.Duration).Scan` accepts every numeric type, such as `float64(7)` and `uint64(7)`,
+  and decimals with a zero fraction, such as `7.000`, if the value is a whole number that fits.
   Since 1.8.0, `database/sql` reported an error for numeric columns that the driver returns as anything other than `int64`.
 - `(*fuda.Duration).Scan` returns an error for a nil destination.
   Since 1.8.0, `QueryRow(...).Scan` with a nil `*fuda.Duration` blocked forever.

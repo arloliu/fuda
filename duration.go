@@ -116,8 +116,13 @@ func (d *Duration) Scan(src any) error {
 		return nil
 	}
 
-	// Fall back to number (nanoseconds) for backwards compatibility
-	n, err := strconv.ParseInt(s, 10, 64)
+	// Fall back to number (nanoseconds) for backwards compatibility.
+	// SQL decimals can have a zero fraction: PostgreSQL returns AVG of integers as 7.0000000000000000.
+	number := s
+	if whole, fraction, found := strings.Cut(s, "."); found && fraction != "" && strings.Trim(fraction, "0") == "" {
+		number = whole
+	}
+	n, err := strconv.ParseInt(number, 10, 64)
 	if err != nil {
 		return fmt.Errorf("invalid duration value: %q", s)
 	}
