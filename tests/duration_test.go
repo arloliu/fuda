@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"database/sql"
 	"math"
 	"testing"
 	"time"
@@ -76,22 +77,60 @@ func TestFudaDurationEnvTag(t *testing.T) {
 	})
 }
 
+// The String methods return a valid duration, which Scan must not use in place of the number.
+type (
+	stringerInt   int64
+	stringerUint  uint64
+	stringerFloat float64
+	namedString   string
+	namedBytes    []byte
+)
+
+func (stringerInt) String() string   { return "9" }
+func (stringerUint) String() string  { return "9" }
+func (stringerFloat) String() string { return "9" }
+
 func TestFudaDurationScanSources(t *testing.T) {
-	for _, src := range []any{
-		"5s", "5000000000", []byte("5000000000"),
-		int64(5_000_000_000), uint64(5_000_000_000), float64(5_000_000_000), float32(5_000_000_000), 5 * time.Second,
-	} {
-		var d fuda.Duration
-		require.NoError(t, d.Scan(src), "%T", src)
-		assert.Equal(t, 5*time.Second, d.Duration(), "%T", src)
+	tests := []struct {
+		src  any
+		want int64
+	}{
+		{"5s", 5_000_000_000},
+		{"7", 7},
+		{[]byte("7"), 7},
+		{namedString("7"), 7},
+		{int64(math.MinInt64), math.MinInt64},
+		{int64(math.MaxInt64), math.MaxInt64},
+		{int32(-7), -7},
+		{uint64(math.MaxInt64), math.MaxInt64},
+		{5 * time.Second, 5_000_000_000},
+		{float32(7), 7},
+		{float64(5_000_000_000), 5_000_000_000},
+		{float64(1<<53 - 1), 1<<53 - 1},
+		{float64(1 << 62), 1 << 62},
+		{float64(math.MinInt64), math.MinInt64},
+		{stringerInt(7), 7},
+		{stringerUint(7), 7},
+		{stringerFloat(7), 7},
 	}
 
+	for _, tt := range tests {
+		// sql.Null uses the conversion rules of database/sql.
+		var d sql.Null[fuda.Duration]
+		require.NoError(t, d.Scan(tt.src), "%T %#v", tt.src, tt.src)
+		assert.Equal(t, fuda.Duration(tt.want), d.V, "%T %#v", tt.src, tt.src)
+	}
+}
+
+func TestFudaDurationScanRejects(t *testing.T) {
 	for _, src := range []any{
-		nil, true, "", "1KiB", 1.5, math.NaN(), math.Inf(1), float64(1 << 63), uint64(1 << 63), time.Time{},
+		nil, (*int64)(nil), true, "", "1KiB", time.Time{}, namedBytes("7"), sql.RawBytes("7"),
+		uint64(1 << 63), 1.5, float64(1 << 63), -float64(1<<63) * 2, 1e300, math.NaN(), math.Inf(1), math.Inf(-1),
+		stringerUint(1 << 63), stringerFloat(1.5), stringerFloat(1 << 63), stringerFloat(math.NaN()),
 	} {
-		d := fuda.Duration(7)
-		require.Error(t, d.Scan(src), "%T %v", src, src)
-		assert.Equal(t, fuda.Duration(7), d, "%T %v", src, src)
+		d := fuda.Duration(-99)
+		require.Error(t, d.Scan(src), "%T %#v", src, src)
+		assert.Equal(t, fuda.Duration(-99), d, "%T %#v", src, src)
 	}
 }
 

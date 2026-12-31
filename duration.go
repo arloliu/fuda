@@ -109,23 +109,7 @@ func (d *Duration) Scan(src any) error {
 		return errors.New("cannot scan into a nil *fuda.Duration")
 	}
 
-	var s string
-	switch v := src.(type) {
-	case string:
-		s = strings.TrimSpace(v)
-	case []byte:
-		s = strings.TrimSpace(string(v))
-	default:
-		// database/sql also calls Scan, and passes the numeric type that the driver returns.
-		if n, ok := wholeNumber(src); ok {
-			*d = Duration(n)
-
-			return nil
-		}
-		// Other types are read by their text, as database/sql does for a plain int64.
-		s = fmt.Sprint(src)
-	}
-
+	s := strings.TrimSpace(sourceText(src))
 	if parsed, err := parseDuration(s); err == nil {
 		*d = Duration(parsed)
 
@@ -142,19 +126,33 @@ func (d *Duration) Scan(src any) error {
 	return nil
 }
 
-// wholeNumber returns src as an int64 if src is a signed integer, or a float without a fraction that fits.
-func wholeNumber(src any) (int64, bool) {
-	v := reflect.ValueOf(src)
-	if v.CanInt() {
-		return v.Int(), true
+// sourceText returns src as text, as database/sql does when it fills a plain int64.
+// Numbers are formatted by value, because a String method can return another text.
+func sourceText(src any) string {
+	switch v := src.(type) {
+	case string:
+		return v
+	case []byte:
+		return string(v)
 	}
-	if v.CanFloat() {
+
+	switch v := reflect.ValueOf(src); {
+	case v.CanInt():
+		return strconv.FormatInt(v.Int(), 10)
+	case v.CanUint():
+		return strconv.FormatUint(v.Uint(), 10)
+	case v.CanFloat():
 		f := v.Float()
+		if f == math.Trunc(f) {
+			return strconv.FormatFloat(f, 'f', 0, 64) // all digits, without an exponent
+		}
 
-		return int64(f), f == math.Trunc(f) && f >= math.MinInt64 && f < math.MaxInt64
+		return strconv.FormatFloat(f, 'g', -1, 64)
+	case v.Kind() == reflect.Bool:
+		return strconv.FormatBool(v.Bool())
+	default:
+		return fmt.Sprint(src)
 	}
-
-	return 0, false
 }
 
 // parseDuration extends time.ParseDuration to support days with 'd' suffix.
