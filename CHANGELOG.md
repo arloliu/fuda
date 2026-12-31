@@ -6,16 +6,34 @@ Each version corresponds to an annotated git tag and a
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-31
+
 ### Fixed
 
+- `(*fuda.Duration).Scan` accepts every numeric type, such as `float64(7)` and `uint64(7)`,
+  and decimals with a zero fraction, such as `7.000`, if the value is a whole number that fits.
+  Since 1.8.0, `database/sql` reported an error for numeric columns that the driver returns as anything other than `int64`.
+- `(*fuda.Duration).Scan` returns an error for a nil destination.
+  Since 1.8.0, `QueryRow(...).Scan` with a nil `*fuda.Duration` blocked forever.
+- Drive letters in `file://` URIs are recognized only on Windows.
+  Since 1.8.0, `file:///a:b` read the relative path `a:b` on other systems instead of `/a:b`.
+- Invalid `file://` URI errors contain a `*url.Error` for `errors.As` again, now with the caller's original URI.
 - Byte-size strings such as `1KiB` for a `fuda.Duration` field in YAML or JSON are now an error.
   Size preprocessing turned them into a number, which was then read as nanoseconds.
   Duration strings and bare integers are unchanged.
-  A size that a `fuda.Duration` shares with a numeric field through a YAML alias or merge key is not detected, and is still read as nanoseconds.
+  A size written on a numeric field and shared with a `fuda.Duration` through a YAML alias or merge key is not detected, and is still read as nanoseconds.
 
 ### Migration notes
 
-- A config that sets a `fuda.Duration` field to a byte size, such as `timeout: 1KiB`, should use a duration string or an integer number of nanoseconds instead.
+- A config that sets a `fuda.Duration` field to a byte size, such as `timeout: 1KiB`, no longer loads.
+  Use a duration string or an integer number of nanoseconds instead.
+- A byte size anchored on a `fuda.Duration` field and aliased by a numeric field, such as `timeout: &x 1KiB` with `limit: *x`, no longer loads either.
+  Write the size on the numeric field.
+- Since 1.8.0, a struct that embeds `fuda.Duration` also gets its `Scan` method.
+  Fuda tags, `database/sql`, and libraries such as sqlx then treat the whole struct as one duration.
+  Use a named field instead, or define `Scan` on the struct.
+- The 1.8.0 notes listed `dsn` among the tags that accept `fuda.Duration`.
+  This was wrong: `dsn` supports only string fields, in every version.
 
 ## [1.8.0] - 2026-12-30
 
@@ -32,7 +50,7 @@ Each version corresponds to an annotated git tag and a
   instead of being misparsed as a URI authority or left in URL form.
 - Invalid-escape errors from the file resolver (e.g. `file://bad%zz`) now report the caller's original URI
   instead of the internally rewritten `file://localhost/...` form.
-- `fuda.Duration` fields accept duration strings such as `5s` and `1d12h` from tags (`default`, `env`, `ref`, `refFrom`, `dsn`).
+- `fuda.Duration` fields accept duration strings such as `5s` and `1d12h` from tags (`default`, `env`, `ref`, `refFrom`).
   A bare integer is still read as nanoseconds.
   Byte-size strings such as `1KiB`, which these tags accepted by mistake, are now an error.
 
@@ -159,6 +177,7 @@ Each version corresponds to an annotated git tag and a
 
 Initial release.
 
+[1.8.1]: https://github.com/arloliu/fuda/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/arloliu/fuda/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/arloliu/fuda/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/arloliu/fuda/compare/v1.6.1...v1.7.0
@@ -174,4 +193,4 @@ Initial release.
 [1.2.0]: https://github.com/arloliu/fuda/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/arloliu/fuda/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/arloliu/fuda/releases/tag/v1.0.0
-[Unreleased]: https://github.com/arloliu/fuda/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/arloliu/fuda/compare/v1.8.1...HEAD
